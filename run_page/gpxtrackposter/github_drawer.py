@@ -1,7 +1,7 @@
+import argparse
 import calendar
 import datetime
 import locale
-import argparse
 
 import svgwrite
 
@@ -109,7 +109,7 @@ class GithubDrawer(TracksDrawer):
                     ]
                 ]
                 # support windows or others doesn't support locale Name, by Hard code
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 print(str(e))
                 month_names = [
                     "Jan",
@@ -155,18 +155,15 @@ class GithubDrawer(TracksDrawer):
                     )
                 )
 
-            num_columns = 54
-            col_spacing = min(3.5, size.x / num_columns)
-            dom_size = col_spacing * 2.6 / 3.5
-            rect_x = offset.x
-            dom = (dom_size, dom_size)
+            rect_x = 10.0
+            dom = (2.6, 2.6)
 
-            # add every day of this year for 54 weeks and per week has 7 days
-            for i in range(num_columns):
+            # add every day of this year for 53 weeks and per week has 7 days
+            for i in range(54):
                 # the first day of the first week of the year may not Monday
                 # so we need to skip some empty spaces
                 if i == 0:
-                    rect_y = offset.y + year_size + 2 + col_spacing * first_day_weekday
+                    rect_y = offset.y + year_size + 2 + 3.5 * first_day_weekday
                 else:
                     # the first day of the n week (n >1) must be  Monday
                     # so set first_day_weekday = 0
@@ -175,7 +172,7 @@ class GithubDrawer(TracksDrawer):
                 for j in range(7 - first_day_weekday):
                     if int(github_rect_day.year) > year:
                         break
-                    rect_y += col_spacing
+                    rect_y += 3.5
                     color = self.empty_color
                     date_title = str(github_rect_day)
                     if date_title in self.poster.tracks_by_date:
@@ -199,15 +196,18 @@ class GithubDrawer(TracksDrawer):
                     dr.add(rect)
                     # Add diagonal stripe overlay for indoor days
                     day_key = date_title.split(" ")[0]
-                    if day_key in self.poster.tracks_by_date:
-                        if self._has_indoor_track(self.poster.tracks_by_date[day_key]):
-                            dr.add(
-                                dr.rect(
-                                    (rect_x, rect_y),
-                                    dom,
-                                    fill="url(#indoor-stripe)",
-                                )
+                    if (
+                        day_key in self.poster.tracks_by_date
+                        and self._has_indoor_track(self.poster.tracks_by_date[day_key])
+                    ):
+                        dr.add(
+                            dr.rect(
+                                (rect_x, rect_y),
+                                dom,
+                                fill="url(#indoor-stripe)",
+                                style="pointer-events: none;",
                             )
+                        )
                     github_rect_day += datetime.timedelta(1)
-                rect_x += col_spacing
-            offset.y += col_spacing * 9 + year_size + 1.0
+                rect_x += 3.5
+            offset.y += 3.5 * 9 + year_size + 1.0

@@ -1,7 +1,9 @@
 # 从上游仓库同步更新教程
 
 > 如何将原作者 (yihong0618/running_page) 的更新同步到你的仓库 (Quitino/running_page)
-> 笔记日期：2026-04-02
+> 更新日期：2026-12-19
+>
+> 合并前必须备份完整仓库（包括忽略文件），在独立分支操作并检查自动合并后的个人数据。
 
 ---
 
@@ -11,8 +13,8 @@
 
 ```bash
 $ git remote -v
-origin    git@github-personal:Quitino/running_page.git (fetch)
-origin    git@github-personal:Quitino/running_page.git (push)
+origin    https://github.com/Quitino/running_page.git (fetch)
+origin    https://github.com/Quitino/running_page.git (push)
 upstream  https://github.com/yihong0618/running_page.git (fetch)
 upstream  https://github.com/yihong0618/running_page.git (push)
 ```
@@ -66,17 +68,17 @@ upstream  https://github.com/yihong0618/running_page.git (push)
 │  └──────────────┬──────────────────┘                │
 │                 │                                    │
 │                 v                                    │
-│  Step 2: 确保在 master 分支                          │
+│  Step 2: 从 master 创建同步分支                       │
 │  ┌─────────────────────────────────┐                │
-│  │ git checkout master             │                │
+│  │ git switch -c sync/upstream master│              │
 │  └──────────────┬──────────────────┘                │
 │                 │                                    │
 │                 v                                    │
 │  Step 3: 合并上游代码                                │
 │  ┌─────────────────────────────────┐                │
-│  │ git merge upstream/master       │                │
+│  │ git merge --no-commit upstream/master │           │
 │  │                                 │                │
-│  │ 将上游更新合并到你的 master      │                │
+│  │ 合并上游，先检查再提交           │                │
 │  └──────────────┬──────────────────┘                │
 │                 │                                    │
 │          ┌──────+──────┐                            │
@@ -92,9 +94,9 @@ upstream  https://github.com/yihong0618/running_page.git (push)
 │         │               │                          │
 │         └───────┬───────┘                          │
 │                 v                                    │
-│  Step 4: 推送到你的 GitHub 仓库                      │
+│  Step 4: 验证、提交并检查远程是否更新                │
 │  ┌─────────────────────────────────┐                │
-│  │ git push origin master          │                │
+│  │ 快进 master 后再推送            │                │
 │  └─────────────────────────────────┘                │
 │                                                      │
 │  完成！GitHub Actions 会自动触发构建部署              │
@@ -104,32 +106,24 @@ upstream  https://github.com/yihong0618/running_page.git (push)
 ### 1.2 逐步命令
 
 ```bash
-# Step 1: 获取上游最新代码
-git fetch upstream
+# 检查干净的工作区并备份到仓库外（路径必须不存在）
+git status --short --branch
+backup="../running_page-backup-$(date +%Y%m%d-%H%M%S)"
+test ! -e "$backup" && cp -a . "$backup"
 
-# Step 2: 确保在 master 分支
-git checkout master
+# 获取远程状态和上游 master
+git fetch origin
+git fetch --no-tags upstream '+refs/heads/master:refs/remotes/upstream/master'
+git status --short --branch
+git log --oneline master..origin/master
+git log --oneline master..upstream/master
 
-# Step 3: 合并上游的 master 分支
-git merge upstream/master
-
-# Step 4: 推送到你的远程仓库
-git push origin master
+# 确认本地 master 与 origin/master 一致后，新建同步分支
+git switch -c sync/upstream-update master
+git merge --no-ff --no-commit upstream/master
 ```
 
-### 1.3 使用 rebase 方式（可选）
-
-如果你希望保持提交历史线性（不产生合并提交），可以用 rebase：
-
-```bash
-git fetch upstream
-git checkout master
-git rebase upstream/master
-git push origin master
-```
-
-> **注意：** 如果你有未推送的本地提交，rebase 后可能需要 `git push --force`。
-> 对于个人仓库，force push 通常是安全的。
+合并后按第 3 节检查、解决冲突和验证，即使没有冲突也要核对个人数据。不要对共享的 `master` 使用 rebase 或强制推送；自动同步任务可能正在产生新提交。
 
 ---
 
@@ -141,17 +135,17 @@ git push origin master
 □ 确保本地没有未提交的修改
   git status  → 应该是 "nothing to commit, working tree clean"
 
-□ 确保本地 master 与 origin 同步
-  git pull origin master
+□ 获取 origin 并确认 master 与 origin/master 一致
+  git fetch origin
+  git status --short --branch
+  git log --oneline master..origin/master
 
 □ 查看上游有哪些新变化
   git fetch upstream
   git log master..upstream/master --oneline
   (显示上游有哪些你还没有的提交)
 
-□ 备份重要的自定义文件（可选）
-  git checkout -b backup-$(date +%Y%m%d)
-  git checkout master
+□ 在仓库外复制完整备份，包括被忽略的配置和未跟踪文件
 ```
 
 ### 2.2 查看上游变化详情
@@ -161,10 +155,10 @@ git push origin master
 git log master..upstream/master --oneline
 
 # 查看哪些文件被修改了
-git diff master..upstream/master --stat
+git diff "$(git merge-base master upstream/master)" upstream/master --stat
 
 # 查看某个具体文件的变化
-git diff master..upstream/master -- src/utils/const.ts
+git diff "$(git merge-base master upstream/master)" upstream/master -- .github/workflows/run_data_sync.yml
 ```
 
 ---
@@ -206,7 +200,7 @@ git diff master..upstream/master -- src/utils/const.ts
 │  src/components/**                            │
 │  src/pages/**                                 │
 │  src/hooks/**                                 │
-│  src/utils/const.ts (如果你没自定义颜色)       │
+│  src/themes/classic/utils/const.ts             │
 │  run_page/*.py                                │
 │  package.json / pyproject.toml                │
 │  vite.config.ts                               │
@@ -259,45 +253,43 @@ Unmerged paths:
 | `run_data_sync.yml` | **合并：保留你的变量值 + 接受上游逻辑更新** | env 部分保留你的值，steps 部分接受上游新增/修改 |
 | `src/static/activities.json` | **保留你的数据** | 下次同步会重新生成 |
 | `run_page/data.db` | **保留你的数据库** | `git checkout --ours run_page/data.db` |
-| `assets/*.svg` | **保留你的 SVG** | 下次同步会重新生成 |
-| `src/utils/const.ts` | **接受上游 + 保留你的自定义值** | 上游可能新增常量，保留你改过的值 |
+| `assets/` 中的统计 SVG | **保留你的 SVG** | 公共资源可能需要上游更新，不能整目录覆盖 |
+| `config.yml` 和主题配置 | **检查并保留个人设置** | 上游 3.0 使用新的配置文件和主题架构 |
 | `imported.json` | **保留你的版本** | 这是你的已导入记录 |
 | **其他代码文件** | **接受上游更新** | 这是你想要的新功能和修复 |
 
-### 3.4 快速处理二进制/数据文件冲突
+### 3.4 保护个人数据
 
 ```bash
-# 对于二进制文件或数据文件，直接保留你的版本
-git checkout --ours run_page/data.db
-git checkout --ours src/static/activities.json
-git checkout --ours imported.json
+# 在已核对的个人数据路径上，恢复合并前的版本（包括暂存区）
+git restore --source=HEAD --staged --worktree -- \
+  GPX_OUT TCX_OUT FIT_OUT activities Workouts \
+  run_page/data.db src/static/activities.json imported.json \
+  ':(glob)assets/github*.svg' ':(glob)assets/mol*.svg' \
+  ':(glob)assets/year*.svg' assets/grid.svg
 
-# 对于 SVG 海报（会自动重新生成）
-git checkout --ours assets/github.svg
-git checkout --ours assets/grid.svg
-# ... 其他 SVG 文件
-
-# 标记冲突已解决
-git add run_page/data.db src/static/activities.json imported.json assets/
+# 验证上述路径没有偏离合并前的 HEAD
+git diff --exit-code HEAD -- \
+  GPX_OUT TCX_OUT FIT_OUT activities Workouts \
+  run_page/data.db src/static/activities.json imported.json \
+  ':(glob)assets/github*.svg' ':(glob)assets/mol*.svg' \
+  ':(glob)assets/year*.svg' assets/grid.svg
 ```
+
+上游修改了你已删除的个人文件时，可能产生 modify/delete 冲突，需先确认文件确实只属于上游，再单独移除。还要查看完整差异，识别清单外新增的个人数据。不要对整个 `assets/` 执行 `git add` 来解决冲突。
 
 ### 3.5 解决完冲突后
 
 ```bash
-# 1. 确认所有冲突已解决
-git status
-# 不应再有 "Unmerged paths"
-
-# 2. 标记冲突已解决
-git add <所有冲突文件>
-
-# 3. 完成合并
+git diff --name-only --diff-filter=U
+git diff --cached --stat
+pnpm install --frozen-lockfile
+pnpm run check
+pnpm run build
 git commit
-# Git 会自动生成合并提交消息
-
-# 4. 推送
-git push origin master
 ```
+
+确认个人配置、数据和代码均已检查且测试通过，再执行 `git fetch origin`。如果 `origin/master` 已更新，先处理新提交，不要覆盖；否则切回 `master`，用 `git merge --ff-only sync/upstream-update` 快进，再执行 `git push origin master`。推送可能触发 GitHub Actions 和部署。
 
 ### 3.6 放弃合并（如果搞砸了）
 
@@ -429,9 +421,8 @@ git remote set-url origin https://Quitino:<TOKEN>@github.com/Quitino/running_pag
 │     不要等太久才同步，积累的差异越多冲突越多           │
 │     建议每 1-2 个月同步一次                           │
 │                                                      │
-│  4. 同步前先备份                                     │
-│     git stash 或 创建备份分支                         │
-│     git checkout -b backup-$(date +%Y%m%d)           │
+│  4. 同步前将完整仓库复制到仓库外                       │
+│     备份分支不包含未跟踪和被忽略的文件                 │
 └─────────────────────────────────────────────────────┘
 ```
 
@@ -475,13 +466,11 @@ git remote -v
 ### Q2: merge 后发现合错了？
 
 ```bash
-# 如果还没 push，回退到合并前
-git reset --hard HEAD~1
-
-# 如果已经 push，创建 revert commit
-git revert -m 1 HEAD
-git push
+# 合并尚未提交：放弃进行中的合并
+git merge --abort
 ```
+
+合并提交后不要直接重置共享分支；先核对当前分支、远程更新及备份，再选择安全的回退方式。
 
 ### Q3: 我的仓库不是通过 GitHub Fork 创建的，能用 "Sync fork" 按钮吗？
 
