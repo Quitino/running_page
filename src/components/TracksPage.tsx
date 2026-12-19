@@ -10,6 +10,7 @@ import {
   formatPace,
 } from '../hooks/useActivities';
 import { useLocale } from '../hooks/useLocale';
+import { hasRoute } from '../core/routeFallback';
 
 type SportType = 'Run';
 const trackPlaceholders = Array.from({ length: 40 }, (_, id) => ({
@@ -36,13 +37,17 @@ function renderTrackSVG(summaryPolyline: string, size = 80): string {
     const minLng = Math.min(...lngs),
       maxLng = Math.max(...lngs);
     const latRange = maxLat - minLat || 0.001;
-    const lngRange = maxLng - minLng || 0.001;
+    const lngScale = Math.max(
+      0.000001,
+      Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180)
+    );
+    const lngRange = (maxLng - minLng) * lngScale || 0.001;
     const scale = Math.min((size - 8) / lngRange, (size - 8) / latRange);
     const offsetX = (size - lngRange * scale) / 2;
     const offsetY = (size - latRange * scale) / 2;
     return coords
       .map(([lat, lng]) => {
-        const x = (lng - minLng) * scale + offsetX;
+        const x = (lng - minLng) * lngScale * scale + offsetX;
         const y = size - ((lat - minLat) * scale + offsetY);
         return `${x.toFixed(1)},${y.toFixed(1)}`;
       })
@@ -122,6 +127,7 @@ export function TracksPage({
     null
   );
   const [sortBy, setSortBy] = useState<'date' | 'distance'>('date');
+  const [groupTracks, setGroupTracks] = useState(false);
 
   // Export
   const captureRef = useRef<HTMLDivElement>(null);
@@ -157,11 +163,7 @@ export function TracksPage({
     [activities, selectedYear, sportFilter]
   );
 
-  const withPolyline = useMemo(
-    () =>
-      base.filter((a) => a.summary_polyline && a.summary_polyline.length > 20),
-    [base]
-  );
+  const withPolyline = useMemo(() => base.filter(hasRoute), [base]);
 
   const { totalDist, totalTime, avgPace } = useMemo(() => {
     let totalDist = 0,
@@ -183,9 +185,10 @@ export function TracksPage({
   type Cluster = { representative: Activity; count: number; color: string };
   const [clusteredTracks, setClusteredTracks] = useState<Cluster[]>([]);
   const [clusteredInput, setClusteredInput] = useState<Activity[] | null>(null);
-  const clustering = clusteredInput !== withPolyline;
+  const clustering = groupTracks && clusteredInput !== withPolyline;
 
   useEffect(() => {
+    if (!groupTracks) return;
     const worker = new Worker(
       new URL('../workers/clusterTracks.worker.ts', import.meta.url),
       { type: 'module' }
@@ -221,17 +224,24 @@ export function TracksPage({
       }))
     );
     return () => worker.terminate();
-  }, [withPolyline]);
+  }, [withPolyline, groupTracks]);
 
   const sortedTracks = useMemo(
     () =>
-      [...clusteredTracks].sort((a, b) =>
+      (groupTracks
+        ? [...clusteredTracks]
+        : withPolyline.map((representative) => ({
+            representative,
+            count: 1,
+            color: getColor(representative),
+          }))
+      ).sort((a, b) =>
         sortBy === 'distance'
           ? b.representative.distance - a.representative.distance
           : new Date(b.representative.start_date_local).getTime() -
             new Date(a.representative.start_date_local).getTime()
       ),
-    [clusteredTracks, sortBy]
+    [clusteredTracks, withPolyline, groupTracks, sortBy]
   );
 
   const handleSelectTrack = useCallback(
@@ -589,7 +599,7 @@ export function TracksPage({
                     }
                   }}
                   data-export-hidden
-                  disabled={exporting || clustering || !clusteredTracks.length}
+                  disabled={exporting || clustering || !sortedTracks.length}
                   className="flex h-6 w-6 items-center justify-center rounded text-[var(--color-muted)] transition-all hover:text-[var(--color-text)] disabled:opacity-50"
                   title={locale === 'zh' ? '导出图片' : 'Export as image'}
                 >
@@ -654,7 +664,7 @@ export function TracksPage({
                   />
                 ))}
               </div>
-            ) : clusteredTracks.length === 0 ? (
+            ) : sortedTracks.length === 0 ? (
               <p className="py-8 text-center text-sm text-[var(--color-muted)]">
                 {locale === 'zh' ? '暂无轨迹数据' : 'No tracks found'}
               </p>
@@ -679,7 +689,7 @@ export function TracksPage({
             )}
 
             {/* Legend + sort */}
-            {!clustering && clusteredTracks.length > 0 && (
+            {!clustering && sortedTracks.length > 0 && (
               <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-[var(--color-border)] pt-3 text-xs text-[var(--color-muted)]">
                 {sportFilter === null || sportFilter === 'Run' ? (
                   <>
@@ -695,9 +705,25 @@ export function TracksPage({
                 ) : null}
                 {null}
                 {null}
+                <button
+                  aria-pressed={groupTracks}
+                  onClick={() => {
+                    setExportUrl('');
+                    setExportMessage('');
+                    setGroupTracks((value) => !value);
+                  }}
+                  className={`transition-colors ${groupTracks ? 'font-medium text-[var(--color-text)]' : 'hover:text-[var(--color-text)]'}`}
+                  title={
+                    locale === 'zh'
+                      ? '按起终点和距离合并，路线形状可能不同'
+                      : 'Group by endpoints and distance; route shapes may differ'
+                  }
+                >
+                  {locale === 'zh' ? '合并相近路线' : 'Group nearby routes'}
+                </button>
                 <div className="ml-auto flex items-center gap-1">
                   <span>
-                    {clusteredTracks.length}{' '}
+                    {sortedTracks.length}{' '}
                     {locale === 'zh' ? '条路线' : 'routes'}
                   </span>
                   <span className="mx-1.5 text-[var(--color-border)]">·</span>

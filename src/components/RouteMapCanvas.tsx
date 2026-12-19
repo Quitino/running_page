@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
+import * as maplibregl from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import * as polyline from '@mapbox/polyline';
 import type { Activity } from '../types';
 import { hasRoute, routeForActivity } from '../core/routeFallback';
@@ -36,9 +39,14 @@ export function RouteMapCanvas({
   const zh = locale === 'zh';
   const panelRef = useRef<HTMLElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<mapboxgl.Map | null>(null);
+  const mapRef = useRef<mapboxgl.Map | maplibregl.Map | null>(null);
   const styleReadyRef = useRef(false);
-  const cameraRef = useRef<mapboxgl.CameraOptions | null>(null);
+  const cameraRef = useRef<{
+    center: [number, number];
+    zoom: number;
+    bearing: number;
+    pitch: number;
+  } | null>(null);
   const fittedRef = useRef<unknown>(null);
   const [provider, setProvider] = useState(MAPBOX_TOKEN ? 'mapbox' : 'carto');
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(
@@ -103,12 +111,17 @@ export function RouteMapCanvas({
       for (const coord of route.geometry.coordinates)
         bounds.extend(coord as [number, number]);
     }
-    return bounds;
+    return bounds.isEmpty()
+      ? null
+      : ([
+          [bounds.getWest(), bounds.getSouth()],
+          [bounds.getEast(), bounds.getNorth()],
+        ] as [[number, number], [number, number]]);
   }, [routes]);
 
   const fitRoutes = useCallback(() => {
     const map = mapRef.current;
-    if (!map || routeBounds.isEmpty()) return;
+    if (!map || !routeBounds) return;
     map.fitBounds(routeBounds, {
       padding: { top: 35, bottom: 35, left: 35, right: 65 },
       maxZoom: selectedActivity ? 16 : 13,
@@ -122,8 +135,10 @@ export function RouteMapCanvas({
     const map = mapRef.current;
     if (!map || !styleReadyRef.current) return;
     const data = { type: 'FeatureCollection' as const, features: routes };
-    const source = map.getSource('routes') as
-      mapboxgl.GeoJSONSource | undefined;
+    const source =
+      map instanceof mapboxgl.Map
+        ? map.getSource<mapboxgl.GeoJSONSource>('routes')
+        : map.getSource<maplibregl.GeoJSONSource>('routes');
     if (source) source.setData(data);
     else {
       map.addSource('routes', { type: 'geojson', data });
@@ -145,8 +160,21 @@ export function RouteMapCanvas({
         },
       });
     }
-    map.setPaintProperty('routes', 'line-width', selectedActivity ? 3.5 : 2);
-    map.setPaintProperty('routes', 'line-opacity', selectedActivity ? 1 : 0.7);
+    if (map instanceof mapboxgl.Map) {
+      map.setPaintProperty('routes', 'line-width', selectedActivity ? 3.5 : 2);
+      map.setPaintProperty(
+        'routes',
+        'line-opacity',
+        selectedActivity ? 1 : 0.7
+      );
+    } else {
+      map.setPaintProperty('routes', 'line-width', selectedActivity ? 3.5 : 2);
+      map.setPaintProperty(
+        'routes',
+        'line-opacity',
+        selectedActivity ? 1 : 0.7
+      );
+    }
     if (fittedRef.current !== routes) {
       fittedRef.current = routes;
       fitRoutes();
@@ -155,41 +183,62 @@ export function RouteMapCanvas({
 
   useEffect(() => {
     if (!containerRef.current || !panelRef.current) return;
-    const map = new mapboxgl.Map({
+    if (provider === 'carto') maplibregl.setWorkerUrl(maplibreWorkerUrl);
+    const locale: Record<string, string> = zh
+      ? {
+          'Map.Title': '跑步路线地图',
+          'NavigationControl.ZoomIn': '放大',
+          'NavigationControl.ZoomOut': '缩小',
+          'NavigationControl.ResetBearing': '恢复朝北',
+          'FullscreenControl.Enter': '全屏查看',
+          'FullscreenControl.Exit': '退出全屏',
+          'AttributionControl.ToggleAttribution': '地图来源',
+        }
+      : {};
+    const options = {
       container: containerRef.current,
-      accessToken: MAPBOX_TOKEN,
-      language: zh ? 'zh-Hans' : 'en',
-      style: { version: 8, sources: {}, layers: [] },
-      center: [121.4, 31.2],
+      style: { version: 8 as const, sources: {}, layers: [] },
+      center: [121.4, 31.2] as [number, number],
       zoom: 10,
       ...cameraRef.current,
-      locale: zh
-        ? {
-            'Map.Title': '跑步路线地图',
-            'NavigationControl.ZoomIn': '放大',
-            'NavigationControl.ZoomOut': '缩小',
-            'NavigationControl.ResetBearing': '恢复朝北',
-            'FullscreenControl.Enter': '全屏查看',
-            'FullscreenControl.Exit': '退出全屏',
-            'AttributionControl.ToggleAttribution': '地图来源',
-          }
-        : {},
-    });
+      locale,
+    };
+    const map =
+      provider === 'mapbox'
+        ? new mapboxgl.Map({
+            ...options,
+            accessToken: MAPBOX_TOKEN,
+            language: zh ? 'zh-Hans' : 'en',
+          })
+        : new maplibregl.Map(options);
     mapRef.current = map;
-    map.addControl(new mapboxgl.NavigationControl(), 'top-right');
-    map.addControl(
-      new mapboxgl.FullscreenControl({ container: panelRef.current }),
-      'top-right'
-    );
-    map.addControl(
-      new mapboxgl.ScaleControl({ unit: 'metric', maxWidth: 90 }),
-      'bottom-left'
-    );
+    fittedRef.current = null;
+    if (map instanceof mapboxgl.Map) {
+      map.addControl(new mapboxgl.NavigationControl(), 'top-right');
+      map.addControl(
+        new mapboxgl.FullscreenControl({ container: panelRef.current }),
+        'top-right'
+      );
+      map.addControl(
+        new mapboxgl.ScaleControl({ unit: 'metric', maxWidth: 90 }),
+        'bottom-left'
+      );
+    } else {
+      map.addControl(new maplibregl.NavigationControl(), 'top-right');
+      map.addControl(
+        new maplibregl.FullscreenControl({ container: panelRef.current }),
+        'top-right'
+      );
+      map.addControl(
+        new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 90 }),
+        'bottom-left'
+      );
+    }
     const observer = new ResizeObserver(() => map.resize());
     observer.observe(containerRef.current);
     return () => {
       cameraRef.current = {
-        center: map.getCenter(),
+        center: [map.getCenter().lng, map.getCenter().lat],
         zoom: map.getZoom(),
         bearing: map.getBearing(),
         pitch: map.getPitch(),
@@ -198,14 +247,17 @@ export function RouteMapCanvas({
       map.remove();
       mapRef.current = null;
     };
-  }, [zh]);
+  }, [zh, provider]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
     let failed = false;
-    const onError = (event: mapboxgl.ErrorEvent) => {
-      const code = (event.error as Error & { status?: number }).status;
+    const onError = (event: {
+      error: { message: string; status?: number };
+    }) => {
+      console.error('Map error:', event.error);
+      const code = event.error.status;
       if (provider === 'mapbox' && (code === 401 || code === 403)) {
         setProvider('carto');
       } else {
@@ -214,26 +266,46 @@ export function RouteMapCanvas({
       }
     };
     const onIdle = () => {
-      if (!failed) setStatus('ready');
+      if (!failed && styleReadyRef.current && map.isStyleLoaded())
+        setStatus('ready');
     };
     const onLoading = () => setStatus('loading');
-    map.on('error', onError);
-    map.on('idle', onIdle);
-    map.once('styledataloading', onLoading);
+    if (map instanceof mapboxgl.Map) {
+      map.on('error', onError);
+      map.on('idle', onIdle);
+      map.once('styledataloading', onLoading);
+    } else {
+      map.on('error', onError);
+      map.on('idle', onIdle);
+      map.once('styledataloading', onLoading);
+    }
     styleReadyRef.current = false;
-    map.setStyle(style, {
-      diff: false,
-      localFontFamily: undefined,
-      localIdeographFontFamily: 'sans-serif',
-    });
+    if (map instanceof mapboxgl.Map) {
+      map.setStyle(style, {
+        diff: false,
+        localFontFamily: undefined,
+        localIdeographFontFamily: 'sans-serif',
+      });
+    } else {
+      map.setStyle(style, {
+        diff: false,
+        localIdeographFontFamily: 'sans-serif',
+      });
+    }
     const timer = window.setTimeout(() => {
       if (!map.isStyleLoaded()) setStatus('error');
     }, 15000);
     return () => {
       window.clearTimeout(timer);
-      map.off('error', onError);
-      map.off('idle', onIdle);
-      map.off('styledataloading', onLoading);
+      if (map instanceof mapboxgl.Map) {
+        map.off('error', onError);
+        map.off('idle', onIdle);
+        map.off('styledataloading', onLoading);
+      } else {
+        map.off('error', onError);
+        map.off('idle', onIdle);
+        map.off('styledataloading', onLoading);
+      }
     };
   }, [style, provider, retry, zh]);
 
@@ -244,10 +316,12 @@ export function RouteMapCanvas({
       styleReadyRef.current = true;
       drawRoutes();
     };
-    map.on('style.load', onStyleLoad);
+    if (map instanceof mapboxgl.Map) map.on('style.load', onStyleLoad);
+    else map.on('style.load', onStyleLoad);
     drawRoutes();
     return () => {
-      map.off('style.load', onStyleLoad);
+      if (map instanceof mapboxgl.Map) map.off('style.load', onStyleLoad);
+      else map.off('style.load', onStyleLoad);
     };
   }, [drawRoutes, style, retry, zh]);
 

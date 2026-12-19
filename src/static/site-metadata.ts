@@ -1,6 +1,7 @@
 interface ISiteMetadataResult {
   siteTitle: string;
   siteUrl: string;
+  repositoryUrl: string;
   description: string;
   logo: string;
   navLinks: {
@@ -17,6 +18,7 @@ const getBasePath = () => {
 const data: ISiteMetadataResult = {
   siteTitle: '路古在路上',
   siteUrl: 'https://quitino.github.io',
+  repositoryUrl: 'https://github.com/Quitino/running_page',
   logo: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQTtc69JxHNcmN1ETpMUX4dozAgAN6iPjWalQ&usqp=CAU',
   description: 'Personal site and blog',
   navLinks: [

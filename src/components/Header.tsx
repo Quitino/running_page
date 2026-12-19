@@ -14,7 +14,7 @@ interface HeaderProps {
 
 export function Header({ dark, toggleTheme, page, onNavigate }: HeaderProps) {
   const { locale, setLocale, t } = useLocale();
-  const { siteTitle, navLinks } = useSiteMetadata();
+  const { siteTitle, navLinks, repositoryUrl } = useSiteMetadata();
 
   const navItems: { label: string; page: Page }[] = [
     { label: t('home'), page: 'home' },
@@ -124,7 +124,7 @@ export function Header({ dark, toggleTheme, page, onNavigate }: HeaderProps) {
             {locale === 'zh' ? 'EN' : '中'}
           </button>
           <a
-            href="https://github.com/yihong0618/running_page"
+            href={repositoryUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-muted)] transition-colors hover:bg-[var(--color-card)] hover:text-[var(--color-text)]"
