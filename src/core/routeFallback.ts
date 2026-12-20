@@ -1,4 +1,5 @@
 import polyline from '@mapbox/polyline';
+import { splitRouteAtGaps } from './routeGeometry';
 
 type MappedActivity = {
   start_date_local: string;
@@ -31,32 +32,12 @@ const validateRoute = (activity: MappedActivity): boolean => {
           Number.isFinite(lng) &&
           Math.abs(lat) <= 90 &&
           Math.abs(lng) <= 180
+      ) &&
+      splitRouteAtGaps(points.map(([lat, lng]) => [lng, lat])).some(
+        (segment) => segment.length >= 2
       )
     );
   } catch {
     return false;
   }
 };
-
-/** Choose a route for display without copying it into the selected activity. */
-export function routeForActivity<T extends MappedActivity>(
-  selected: T,
-  activities: readonly T[]
-): T | null {
-  if (hasRoute(selected)) return selected;
-  let latest: T | null = null;
-  let latestLocal = '';
-  for (const activity of activities) {
-    // The generator exports zero-padded local timestamps in this same order.
-    const local = activity.start_date_local;
-    if (
-      local < selected.start_date_local &&
-      local > latestLocal &&
-      hasRoute(activity)
-    ) {
-      latest = activity;
-      latestLocal = local;
-    }
-  }
-  return latest;
-}

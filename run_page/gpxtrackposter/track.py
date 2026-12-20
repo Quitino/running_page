@@ -15,6 +15,7 @@ import polyline
 import s2sphere as s2
 from garmin_fit_sdk import Decoder, Stream
 from garmin_fit_sdk.util import FIT_EPOCH_S
+from haversine import haversine
 from polyline_processor import filter_out
 from rich import print
 from tcxreader.tcxreader import TCXReader
@@ -36,6 +37,21 @@ IGNORE_BEFORE_SAVING = os.getenv(
 # And to represent values up to 360° (or -180° to 180°), each 'degree' represents 2^32 / 360 = 11930465.
 # So dividing latitude and longitude (int32) value by 11930465 will give the decimal value.
 SEMICIRCLE = 11930465
+
+
+def split_gps_lines(points):
+    lines = []
+    current = []
+    previous = None
+    for point in points:
+        if previous is not None and haversine(previous, point) > 0.5:
+            lines.append(current)
+            current = []
+        current.append(s2.LatLng.from_degrees(*point))
+        previous = point
+    if current:
+        lines.append(current)
+    return lines
 
 
 class Track:
@@ -137,7 +153,7 @@ class Track:
         else:
             summary_polyline = activity.summary_polyline
         polyline_data = polyline.decode(summary_polyline) if summary_polyline else []
-        self.polylines = [[s2.LatLng.from_degrees(p[0], p[1]) for p in polyline_data]]
+        self.polylines = split_gps_lines(polyline_data)
         self.run_id = activity.run_id
         self.type = get_normalized_sport_type(activity.type)
         self.subtype = activity.subtype if hasattr(activity, "subtype") else None
@@ -288,8 +304,7 @@ class Track:
                     pass
                 raw_points = raw_segments[segment_index]
                 segment_index += 1
-                line = [s2.LatLng.from_degrees(*point) for point in raw_points]
-                self.polylines.append(line)
+                self.polylines.extend(split_gps_lines(raw_points))
                 polyline_container.extend(raw_points)
                 self.polyline_container = polyline_container
         # get start point

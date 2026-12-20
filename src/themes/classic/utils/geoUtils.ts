@@ -22,6 +22,7 @@ import {
 } from './const';
 import type { Activity } from './utils';
 import { locationForRun } from './utils';
+import { splitRouteAtGaps } from '../../../core/routeGeometry';
 
 export type Coordinate = [number, number];
 
@@ -92,20 +93,23 @@ export const geoJsonForRuns = (
   runs: Activity[]
 ): FeatureCollection<LineString> => ({
   type: 'FeatureCollection',
-  features: runs.map((run) => {
+  features: runs.flatMap((run) => {
     const points = pathForRun(run);
     const color = colorForRun(run);
-    return {
-      type: 'Feature',
-      properties: {
-        color: color,
-        indoor: run.subtype === 'indoor' || run.subtype === 'treadmill',
-      },
-      geometry: {
-        type: 'LineString',
-        coordinates: points,
-      },
-    };
+    return splitRouteAtGaps(points)
+      .filter((segment) => segment.length >= 2)
+      .map((segment) => ({
+        type: 'Feature' as const,
+        properties: {
+          color: color,
+          indoor: run.subtype === 'indoor' || run.subtype === 'treadmill',
+          runId: run.run_id,
+        },
+        geometry: {
+          type: 'LineString' as const,
+          coordinates: segment,
+        },
+      }));
   }),
 });
 
@@ -143,11 +147,18 @@ export const getBoundsForGeoData = (
 ): IViewState => {
   const { features } = geoData;
   let points: Coordinate[] = [];
+  const sameActivity =
+    features.length > 0 &&
+    features[0].properties?.runId != null &&
+    features.every(
+      (feature: Feature<LineString>) =>
+        feature.properties?.runId === features[0].properties?.runId
+    );
   // find first have data
   for (const f of features) {
     if (f.geometry.coordinates.length) {
-      points = f.geometry.coordinates as Coordinate[];
-      break;
+      points.push(...(f.geometry.coordinates as Coordinate[]));
+      if (!sameActivity) break;
     }
   }
   if (points.length === 0) {
@@ -168,7 +179,7 @@ export const getBoundsForGeoData = (
     height: 600,
   }).fitBounds(cornersLongLat, { padding: 200 });
   let { longitude, latitude, zoom } = viewState;
-  if (features.length > 1) {
+  if (features.length > 1 && !sameActivity) {
     zoom = 11.5;
   }
   return { longitude, latitude, zoom };

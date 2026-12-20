@@ -1,5 +1,6 @@
 import React from 'react';
 import { pathForRun } from '../../utils/geoUtils';
+import { splitRouteAtGaps } from '../../../../core/routeGeometry';
 import type { Activity } from '../../utils/utils';
 import {
   NO_ROUTE_DATA,
@@ -104,11 +105,16 @@ const RoutePreview: React.FC<RoutePreviewProps> = ({
           if (route.path.length < 2) return null;
           const routeKey = `${route.color}-${route.indoor}-${route.path.length}-${route.path[0].join(',')}-${route.path[route.path.length - 1].join(',')}`;
 
-          const pathString = route.path
-            .map((coord, index) => {
-              const [x, y] = coordToSvg(coord[0], coord[1]);
-              return `${index === 0 ? 'M' : 'L'} ${x} ${y}`;
-            })
+          const pathString = splitRouteAtGaps(route.path)
+            .filter((segment) => segment.length >= 2)
+            .map((segment) =>
+              segment
+                .map((coord, index) => {
+                  const [x, y] = coordToSvg(coord[0], coord[1]);
+                  return `${index === 0 ? 'M' : 'L'} ${x} ${y}`;
+                })
+                .join(' ')
+            )
             .join(' ');
 
           return (

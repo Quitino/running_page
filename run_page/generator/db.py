@@ -35,6 +35,7 @@ ACTIVITY_KEYS = [
     "name",
     "distance",
     "moving_time",
+    "elapsed_time",
     "type",
     "subtype",
     "start_date",

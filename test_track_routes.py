@@ -25,9 +25,9 @@ def test_gpx_import_preserves_out_and_back_before_privacy_filter(modules, monkey
     points = [
         (30.0, 120.0),
         (30.0001, 120.0),
-        (30.005, 120.0),
-        (30.01, 120.0),
-        (30.005, 120.0),
+        (30.002, 120.0),
+        (30.004, 120.0),
+        (30.002, 120.0),
         (30.0002, 120.0),
         (30.0001, 120.0),
     ]
@@ -49,6 +49,25 @@ def test_gpx_import_preserves_out_and_back_before_privacy_filter(modules, monkey
     monkeypatch.setattr(processor, "IGNORE_START_END_RANGE", 0.005)
     monkeypatch.setattr(processor, "IGNORE_POLYLINE", [])
     assert polyline.decode(processor.filter_out(track.polyline_str)) == points[1:-1]
+
+
+def test_gps_gap_does_not_create_a_straight_line(modules):
+    track_module, _, _ = modules
+    points = [(30.0, 120.0), (30.0001, 120.0), (30.01, 120.0), (30.0101, 120.0)]
+    activity = SimpleNamespace(
+        run_id=1,
+        start_date_local="2025-01-01 10:00:00",
+        elapsed_time=datetime.timedelta(minutes=30),
+        moving_time=datetime.timedelta(minutes=20),
+        distance=1000,
+        summary_polyline=polyline.encode(points),
+        type="Run",
+        subtype="",
+        average_speed=1,
+    )
+    track = track_module.Track()
+    track.load_from_db(activity)
+    assert [len(segment) for segment in track.polylines] == [2, 2]
 
 
 def test_gpx_import_keeps_indoor_activity_without_route(modules):

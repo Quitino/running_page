@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import type { Activity, SportFilter } from '../types';
-import { formatDuration, formatPace } from '../hooks/useActivities';
+import { formatActivitySpeed, formatDuration } from '../hooks/useActivities';
 import { useLocale } from '../hooks/useLocale';
 
 interface ActivityLogProps {
@@ -169,8 +169,12 @@ export function ActivityLog({
               <th className="pb-3 font-medium">{t('type')}</th>
               <th className="pb-3 font-medium">{t('name')}</th>
               <th className="pb-3 font-medium">{t('distance')}</th>
-              <th className="pb-3 font-medium">{t('duration')}</th>
-              <th className="pb-3 font-medium">{t('pace')}</th>
+              <th className="pb-3 font-medium">
+                {locale === 'zh' ? '运动时间' : 'Moving time'}
+              </th>
+              <th className="pb-3 font-medium">
+                {locale === 'zh' ? '配速 / 速度' : 'Pace / speed'}
+              </th>
               <th className="pb-3 font-medium">{t('hr')}</th>
             </tr>
           </thead>
@@ -230,7 +234,7 @@ export function ActivityLog({
                   {formatDuration(a.moving_time)}
                 </td>
                 <td className="py-3 text-[var(--color-muted)]">
-                  {formatPace(a.average_speed)}
+                  {formatActivitySpeed(a.type, a.average_speed)}
                 </td>
                 <td className="py-3 text-[var(--color-muted)]">
                   {a.average_heartrate ? Math.round(a.average_heartrate) : '--'}

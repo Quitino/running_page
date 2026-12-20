@@ -39,7 +39,7 @@ env:
   ATHLETE: Quitino
   TITLE: Quitino
   MIN_GRID_DISTANCE: 3 # change min distance here
-  TITLE_GRID: Over 3km Runs # also here
+  TITLE_GRID: Over 3km Activities # also here
 
   # IGNORE_BEFORE_SAVING: True # if you want to ignore some data before saving, set this to True
   IGNORE_START_END_RANGE: 5 # Unit meter

@@ -3,8 +3,9 @@ export interface Activity {
   name: string;
   distance: number; // meters
   moving_time: string; // "H:MM:SS"
+  elapsed_time?: string | null;
   type: 'Run' | string;
-  subtype?: string;
+  subtype?: string | null;
   start_date: string;
   start_date_local: string;
   location_country: string | null;

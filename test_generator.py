@@ -1,4 +1,5 @@
 import importlib
+from datetime import timedelta
 from pathlib import Path
 
 import polyline
@@ -17,6 +18,7 @@ def _activities():
         {
             "run_id": 1,
             "distance": 2000,
+            "elapsed_time": timedelta(hours=2, minutes=26, seconds=3, milliseconds=689),
             "type": "Run",
             "subtype": "Run",
             "summary_polyline": polyline.encode(
@@ -62,6 +64,7 @@ def test_load_preserves_source_routes_and_missing_gps(
             if not filter_before_saving:
                 expected_route = generator.filter_out(expected_route)
             assert result[0]["summary_polyline"] == expected_route
+            assert result[0]["elapsed_time"] == "2:26:03.689000"
             assert result[1]["distance"] == indoor.distance == 1000
             assert result[1]["summary_polyline"] is None
             assert indoor.summary_polyline is None

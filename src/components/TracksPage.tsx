@@ -8,10 +8,13 @@ import {
   formatDistance,
   parseMovingTime,
   formatPace,
+  formatActivitySpeed,
+  formatPreciseDuration,
 } from '../hooks/useActivities';
 import { useLocale } from '../hooks/useLocale';
 import { hasRoute } from '../core/routeFallback';
 import { trackDistanceBand, trackDistanceColor } from '../core/trackDistance';
+import { splitRouteAtGaps } from '../core/routeGeometry';
 
 type SportType = 'Run';
 const trackPlaceholders = Array.from({ length: 40 }, (_, id) => ({
@@ -29,14 +32,24 @@ interface TracksPageProps {
 
 function renderTrackSVG(summaryPolyline: string, size = 80): string {
   try {
-    const coords = polyline.decode(summaryPolyline);
+    const coords = polyline
+      .decode(summaryPolyline)
+      .map(([lat, lng]): [number, number] => [lng, lat]);
     if (coords.length < 2) return '';
-    const lats = coords.map((c) => c[0]);
-    const lngs = coords.map((c) => c[1]);
-    const minLat = Math.min(...lats),
-      maxLat = Math.max(...lats);
-    const minLng = Math.min(...lngs),
-      maxLng = Math.max(...lngs);
+    const segments = splitRouteAtGaps(coords).filter(
+      (segment) => segment.length >= 2
+    );
+    if (!segments.length) return '';
+    let minLat = Infinity,
+      maxLat = -Infinity,
+      minLng = Infinity,
+      maxLng = -Infinity;
+    for (const [lng, lat] of segments.flat()) {
+      minLat = Math.min(minLat, lat);
+      maxLat = Math.max(maxLat, lat);
+      minLng = Math.min(minLng, lng);
+      maxLng = Math.max(maxLng, lng);
+    }
     const latRange = maxLat - minLat || 0.001;
     const lngScale = Math.max(
       0.000001,
@@ -46,12 +59,16 @@ function renderTrackSVG(summaryPolyline: string, size = 80): string {
     const scale = Math.min((size - 8) / lngRange, (size - 8) / latRange);
     const offsetX = (size - lngRange * scale) / 2;
     const offsetY = (size - latRange * scale) / 2;
-    return coords
-      .map(([lat, lng]) => {
-        const x = (lng - minLng) * lngScale * scale + offsetX;
-        const y = size - ((lat - minLat) * scale + offsetY);
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
+    return segments
+      .map((segment) =>
+        segment
+          .map(([lng, lat], index) => {
+            const x = (lng - minLng) * lngScale * scale + offsetX;
+            const y = size - ((lat - minLat) * scale + offsetY);
+            return `${index ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`;
+          })
+          .join(' ')
+      )
       .join(' ');
   } catch {
     return '';
@@ -93,8 +110,8 @@ const TrackThumb = memo(function TrackThumb({
         viewBox={`0 0 ${size} ${size}`}
         className={`block transition-opacity ${selected ? 'opacity-100' : 'opacity-60 group-hover:opacity-100'}`}
       >
-        <polyline
-          points={points}
+        <path
+          d={points}
           fill="none"
           stroke={color}
           strokeWidth={selected ? '2' : '1.5'}
@@ -264,11 +281,6 @@ export function TracksPage({
     [selectedActivity, onSelectActivity]
   );
 
-  const selectedSeconds = selectedActivity
-    ? parseMovingTime(selectedActivity.moving_time)
-    : 0;
-  const selectedDurationLabel = `${Math.floor(selectedSeconds / 3600) ? Math.floor(selectedSeconds / 3600) + 'h ' : ''}${Math.floor((selectedSeconds % 3600) / 60)}m`;
-
   const allSportTabs: { label: string; value: SportType; color: string }[] = [
     { label: locale === 'zh' ? '跑步' : 'Run', value: 'Run', color: '#f97316' },
   ];
@@ -413,22 +425,38 @@ export function TracksPage({
                 </div>
                 <div>
                   <p className="text-[9px] tracking-wider text-[var(--color-muted)] uppercase">
-                    {locale === 'zh' ? '时间' : 'Time'}
+                    {locale === 'zh' ? '运动时间' : 'Moving time'}
                   </p>
                   <p className="font-mono text-base leading-tight font-bold">
-                    {selectedDurationLabel}
+                    {formatPreciseDuration(selectedActivity.moving_time)}
                   </p>
                 </div>
+                {selectedActivity.elapsed_time && (
+                  <div>
+                    <p className="text-[9px] tracking-wider text-[var(--color-muted)] uppercase">
+                      {locale === 'zh' ? '总耗时' : 'Elapsed time'}
+                    </p>
+                    <p className="font-mono text-base leading-tight font-bold">
+                      {formatPreciseDuration(selectedActivity.elapsed_time)}
+                    </p>
+                  </div>
+                )}
                 {selectedActivity.average_speed > 0 && (
                   <div>
                     <p className="text-[9px] tracking-wider text-[var(--color-muted)] uppercase">
-                      {locale === 'zh' ? '配速' : 'Pace'}
+                      {selectedActivity.type === 'Run'
+                        ? locale === 'zh'
+                          ? '配速'
+                          : 'Pace'
+                        : locale === 'zh'
+                          ? '速度'
+                          : 'Speed'}
                     </p>
                     <p className="font-mono text-base leading-tight font-bold">
-                      {formatPace(selectedActivity.average_speed)}{' '}
-                      <span className="text-[10px] font-normal text-[var(--color-muted)]">
-                        /km
-                      </span>
+                      {formatActivitySpeed(
+                        selectedActivity.type,
+                        selectedActivity.average_speed
+                      )}
                     </p>
                   </div>
                 )}
@@ -466,7 +494,6 @@ export function TracksPage({
 
           <RouteMap
             activities={withPolyline}
-            allActivities={activities}
             selectedActivity={selectedActivity}
             dark={dark}
             onClearSelection={() => {
@@ -702,6 +729,11 @@ export function TracksPage({
                 <span className="flex items-center gap-1.5">
                   <span className="inline-block h-0.5 w-3 rounded bg-[#ef4444]" />
                   ≥10 km
+                </span>
+                <span>
+                  {locale === 'zh'
+                    ? '轨迹点间距超过 500 米时不连接'
+                    : 'Gaps over 500 m are not connected'}
                 </span>
                 <button
                   aria-pressed={groupTracks}

@@ -191,6 +191,21 @@ export function formatPace(speedMs: number): string {
   return `${min}:${sec.toString().padStart(2, '0')}`;
 }
 
+export function formatActivitySpeed(type: string, speedMs: number): string {
+  if (speedMs <= 0 || !Number.isFinite(speedMs)) return '--';
+  return type === 'Run'
+    ? `${formatPace(speedMs)} /km`
+    : `${(speedMs * 3.6).toFixed(1)} km/h`;
+}
+
+export function formatPreciseDuration(timeStr: string): string {
+  const fraction = Number(`0.${timeStr.split('.')[1] || '0'}`);
+  const seconds = Math.round(parseMovingTime(timeStr) + fraction);
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 export function formatDuration(timeStr: string): string {
   const secs = parseMovingTime(timeStr);
   const h = Math.floor(secs / 3600);

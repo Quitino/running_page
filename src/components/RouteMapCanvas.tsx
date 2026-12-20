@@ -6,14 +6,14 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import * as polyline from '@mapbox/polyline';
 import type { Activity } from '../types';
-import { hasRoute, routeForActivity } from '../core/routeFallback';
+import { hasRoute } from '../core/routeFallback';
+import { splitRouteAtGaps } from '../core/routeGeometry';
 import { MAPBOX_TOKEN } from '../config';
 import { useLocale } from '../hooks/useLocale';
 import './RouteMap.css';
 
 export interface RouteMapProps {
   activities: Activity[];
-  allActivities?: Activity[];
   selectedActivity?: Activity | null;
   dark?: boolean;
   onClearSelection?: () => void;
@@ -30,7 +30,6 @@ const routeCache = new WeakMap<
 
 export function RouteMapCanvas({
   activities,
-  allActivities = activities,
   selectedActivity,
   dark,
   onClearSelection,
@@ -58,15 +57,16 @@ export function RouteMapCanvas({
       ? `mapbox://styles/mapbox/${dark === false ? 'light' : 'dark'}-v11`
       : `https://basemaps.cartocdn.com/gl/${dark === false ? 'positron' : 'dark-matter'}-gl-style/style.json`;
 
-  const displayActivity = useMemo(
-    () =>
-      selectedActivity
-        ? routeForActivity(selectedActivity, allActivities)
-        : null,
-    [selectedActivity, allActivities]
-  );
-  const fallbackActivity =
-    selectedActivity && !hasRoute(selectedActivity) ? displayActivity : null;
+  const displayActivity =
+    selectedActivity && hasRoute(selectedActivity) ? selectedActivity : null;
+
+  const hasLargeGap = useMemo(() => {
+    if (!displayActivity?.summary_polyline) return false;
+    const coordinates = polyline
+      .decode(displayActivity.summary_polyline)
+      .map(([lat, lng]): [number, number] => [lng, lat]);
+    return splitRouteAtGaps(coordinates).length > 1;
+  }, [displayActivity]);
 
   const routes = useMemo(() => {
     const items = selectedActivity
@@ -81,7 +81,7 @@ export function RouteMapCanvas({
       try {
         const coordinates = polyline
           .decode(activity.summary_polyline)
-          .map(([lat, lng]) => [lng, lat])
+          .map(([lat, lng]): [number, number] => [lng, lat])
           .filter(
             ([lng, lat]) =>
               Number.isFinite(lng) &&
@@ -90,13 +90,13 @@ export function RouteMapCanvas({
               Math.abs(lat) <= 90
           );
         if (coordinates.length < 2) return [];
-        const features = [
-          {
+        const features = splitRouteAtGaps(coordinates)
+          .filter((segment) => segment.length >= 2)
+          .map((segment) => ({
             type: 'Feature' as const,
             properties: { type: activity.type },
-            geometry: { type: 'LineString' as const, coordinates },
-          },
-        ];
+            geometry: { type: 'LineString' as const, coordinates: segment },
+          }));
         routeCache.set(activity, features);
         return features;
       } catch {
@@ -363,7 +363,7 @@ export function RouteMapCanvas({
           >
             {selectedActivity
               ? `${selectedActivity.name} · ${(selectedActivity.distance / 1000).toFixed(1)} km`
-              : `${routes.length.toLocaleString()} ${zh ? '条轨迹' : 'routes'}`}
+              : `${activities.filter(hasRoute).length.toLocaleString()} ${zh ? '条轨迹' : 'routes'}`}
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
@@ -382,14 +382,14 @@ export function RouteMapCanvas({
           </button>
         </div>
       </div>
-      {fallbackActivity && (
+      {hasLargeGap && (
         <p
           role="status"
           className="px-4 pb-2 text-xs text-[var(--color-muted)]"
         >
           {zh
-            ? `此活动没有可用的 GPS 轨迹，现显示之前最近一次有轨迹的活动：${fallbackActivity.name}（${fallbackActivity.start_date_local}）。`
-            : `This activity has no usable GPS route. Showing the most recent earlier mapped activity: ${fallbackActivity.name} (${fallbackActivity.start_date_local}).`}
+            ? '轨迹点间距超过 500 米，已断开显示。'
+            : 'Route points more than 500 m apart are shown as separate segments.'}
         </p>
       )}
       <div className="route-map-body">

@@ -1,20 +1,7 @@
 import { Coordinate } from './utils';
+import { haversine } from '../../../core/routeGeometry';
 
-// Haversine distance calculation in meters
-export const haversine = (a: Coordinate, b: Coordinate): number => {
-  const toRad = (x: number) => (x * Math.PI) / 180;
-  const R = 6371000; // meters
-  const dLat = toRad(b[1] - a[1]);
-  const dLon = toRad(b[0] - a[0]);
-  const lat1 = toRad(a[1]);
-  const lat2 = toRad(b[1]);
-  const sinDLat = Math.sin(dLat / 2);
-  const sinDLon = Math.sin(dLon / 2);
-  const v =
-    sinDLat * sinDLat + Math.cos(lat1) * Math.cos(lat2) * sinDLon * sinDLon;
-  const c = 2 * Math.atan2(Math.sqrt(v), Math.sqrt(1 - v));
-  return R * c;
-};
+export { haversine } from '../../../core/routeGeometry';
 
 // Simplify route points to reduce computation for long routes
 export const simplifyRoute = (
