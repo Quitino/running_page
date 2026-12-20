@@ -246,12 +246,19 @@ class Track:
         for t in gpx.tracks:
             for s in t.segments:
                 moving_time += self._calc_moving_time(s.points, 10)
+        # Simplification can erase out-and-back sections even on a straight road.
+        raw_segments = [
+            [[p.latitude, p.longitude] for p in s.points]
+            for t in gpx.tracks
+            for s in t.segments
+        ]
         gpx.simplify()
         if self.length == 0:
             self._load_gpx_extensions_data(gpx)
             return
         polyline_container = []
         heart_rate_list = []
+        segment_index = 0
         for t in gpx.tracks:
             if self.track_name is None:
                 self.track_name = t.name
@@ -279,11 +286,11 @@ class Track:
                     # Ignore XML syntax errors in extensions
                     # This can happen if the GPX file is malformed
                     pass
-                line = [
-                    s2.LatLng.from_degrees(p.latitude, p.longitude) for p in s.points
-                ]
+                raw_points = raw_segments[segment_index]
+                segment_index += 1
+                line = [s2.LatLng.from_degrees(*point) for point in raw_points]
                 self.polylines.append(line)
-                polyline_container.extend([[p.latitude, p.longitude] for p in s.points])
+                polyline_container.extend(raw_points)
                 self.polyline_container = polyline_container
         # get start point
         try:

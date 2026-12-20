@@ -1,4 +1,5 @@
 import * as polyline from '@mapbox/polyline';
+import { trackDistanceBand } from '../core/trackDistance';
 
 interface Track {
   summary_polyline: string;
@@ -23,6 +24,7 @@ self.onmessage = ({ data }: MessageEvent<Track[]>) => {
         start: coords[0],
         end: coords[coords.length - 1],
         distBucket: Math.round(track.distance / 2000),
+        distanceBand: trackDistanceBand(track.distance),
       };
     } catch {
       return null;
@@ -39,7 +41,12 @@ self.onmessage = ({ data }: MessageEvent<Track[]>) => {
     for (let j = i + 1; j < tracks.length; j++) {
       if (used.has(j)) continue;
       const candidate = decoded[j];
-      if (!candidate || current.distBucket !== candidate.distBucket) continue;
+      if (
+        !candidate ||
+        current.distBucket !== candidate.distBucket ||
+        current.distanceBand !== candidate.distanceBand
+      )
+        continue;
       const startClose =
         Math.abs(current.start[0] - candidate.start[0]) < 0.005 &&
         Math.abs(current.start[1] - candidate.start[1]) < 0.005;

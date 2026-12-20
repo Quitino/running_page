@@ -11,6 +11,7 @@ import {
 } from '../hooks/useActivities';
 import { useLocale } from '../hooks/useLocale';
 import { hasRoute } from '../core/routeFallback';
+import { trackDistanceBand, trackDistanceColor } from '../core/trackDistance';
 
 type SportType = 'Run';
 const trackPlaceholders = Array.from({ length: 40 }, (_, id) => ({
@@ -106,11 +107,7 @@ const TrackThumb = memo(function TrackThumb({
 });
 
 function getColor(a: Activity): string {
-  if (a.type === 'Run') {
-    const km = a.distance / 1000;
-    return km >= 20 ? '#ef4444' : '#f97316';
-  }
-  return '#4dd2ff';
+  return trackDistanceColor(a.distance);
 }
 
 export function TracksPage({
@@ -163,7 +160,10 @@ export function TracksPage({
     [activities, selectedYear, sportFilter]
   );
 
-  const withPolyline = useMemo(() => base.filter(hasRoute), [base]);
+  const withPolyline = useMemo(
+    () => base.filter((a) => trackDistanceBand(a.distance) >= 0 && hasRoute(a)),
+    [base]
+  );
 
   const { totalDist, totalTime, avgPace } = useMemo(() => {
     let totalDist = 0,
@@ -691,20 +691,18 @@ export function TracksPage({
             {/* Legend + sort */}
             {!clustering && sortedTracks.length > 0 && (
               <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-[var(--color-border)] pt-3 text-xs text-[var(--color-muted)]">
-                {sportFilter === null || sportFilter === 'Run' ? (
-                  <>
-                    <span className="flex items-center gap-1.5">
-                      <span className="inline-block h-0.5 w-3 rounded bg-[#f97316]" />
-                      {locale === 'zh' ? '跑步' : 'Run'}
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <span className="inline-block h-0.5 w-3 rounded bg-[#ef4444]" />
-                      {locale === 'zh' ? '跑步 ≥20km' : 'Run ≥20km'}
-                    </span>
-                  </>
-                ) : null}
-                {null}
-                {null}
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-0.5 w-3 rounded bg-[#4dd2ff]" />
+                  3–&lt;5 km
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-0.5 w-3 rounded bg-[#eab308]" />
+                  5–&lt;10 km
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-0.5 w-3 rounded bg-[#ef4444]" />
+                  ≥10 km
+                </span>
                 <button
                   aria-pressed={groupTracks}
                   onClick={() => {
